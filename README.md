@@ -1,109 +1,108 @@
-# womat
+# covog
+Output is ordered and reproducible.
 
-A tiny Python checker: symlink stats for archives, readable in one sitting.
+Exit codes: 0 clean, 1 findings, 4 unreadable input.
 
-Symlink stats checks for archives (python, single file, no dependencies)
+## More docs
+
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
+- [Releases](https://github.com/gomyx/covog/releases)
+- [Wiki](https://github.com/gomyx/covog/wiki)
+
+## Motivation
+
+The short version: TXT records longer than 255 bytes are split into several strings. Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly.
+
+## Running it
 
 
-## Documentation
-
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about symlink stats
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/womat/releases) and [wiki](https://github.com/tahuq/womat/wiki)
-
-## The problem
-
-Edge cases drive this project. Example one: a small archive can expand to a huge size (decompression bombs). Example two: ZIP file names have no fixed encoding unless the UTF-8 flag is set.
-
-## Setup
 
 ```sh
-pip install git+https://github.com/tahuq/womat
+npx covog sample.dns
 ```
 
-Zero dependencies; requires Python 3.10 or newer.
 
-## Quick start
+
+TXT records longer than 255 bytes are split into several strings.
+
+
+
+```ts
+import { run } from "./index";
+
+process.exitCode = run(["--write", "sample.dns"]);
+```
+
+
+
+Findings go to stdout, diagnostics to stderr.
+
+## What it catches
+
+- Trailing dots make a name absolute; without one it may be completed with a search domain.
+- SPF allows at most 10 DNS lookups during evaluation.
+- Wildcard records do not match names that exist with other types.
+- A CNAME cannot coexist with other records at the same name.
+
+## Getting it
+
+
 
 ```sh
-python -m womat sample.zip
+npm install github:gomyx/covog
 ```
 
-From code:
 
-```python
-from main import run
 
-code = run(["--json", "sample.zip"])
-raise SystemExit(code)
-```
+A fixed bug gets a new fixture. TTLs are cached by resolvers, so lowering one takes effect only after the old TTL.
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
-
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--apply` | write fixes to a new file |
-| `--no-output` | only the exit status matters |
-| `--json` | emit a JSON array of findings |
-| `--stop` | halt after the first failing check |
+| `--limit N` | inspect at most N records |
+| `--format ndjson` | one JSON object per finding |
+| `--fail-fast` | stop at the first finding |
 
-## Checks
+## Known gaps
 
-- The central directory at the end of a zip is the authoritative index.
-- Tar stores Unix permissions and owners that zip usually does not.
-- Timestamps in zip have two-second resolution and no time zone.
+Works on Node 20 or newer.
 
-## Common questions
+## Helping out
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+covog: point it at your DNS records, get a list of fqdn dot findings, nothing more.
 
-**Large inputs?**
-It reads entrys incrementally, so memory use stays low.
+## Notes on DNS records
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+Single file, standard library only. Flags only, no config file. Trailing dots make a name absolute; without one it may be completed with a search domain. Speed is secondary to correct, repeatable results. Also, TTLs are cached by resolvers, so lowering one takes effect only after the old TTL. A CNAME cannot coexist with other records at the same name.
 
-**Does it touch the original archives?**
-Never. Fixes, if requested, go to a new file.
+## Sample output
 
 
-## Not supported
-
-Regional variants are recognised but not normalised.
-
-## Reporting issues
-
-Pull requests should add a test that fails before the fix.
-
-## Reference
-
-A small archive can expand to a huge size (decompression bombs). ZIP file names have no fixed encoding unless the UTF-8 flag is set. The central directory at the end of a zip is the authoritative index. Tar stores Unix permissions and owners that zip usually does not. Timestamps in zip have two-second resolution and no time zone. Entries with ../ in the name can write outside the target directory (zip slip).
-
-## Example run
 
 ```
-[WARN] womat entry=1 a small archive can expand to a huge size (decompression bom
-[OK] womat entry=2 ZIP file names have no fixed encoding unless the UTF-8 flag 
-[FIXABLE] womat entry=3 the central directory at the end of a zip is the authoritati
-[FIXABLE] womat entry=4 tar stores Unix permissions and owners that zip usually does
-[FIXABLE] womat entry=5 timestamps in zip have two-second resolution and no time zon
-[OK] womat entry=6 entries with ../ in the name can write outside the target di
+covog [pass] record #1: TXT records longer than 255 bytes are split into several str
+covog [note] record #2: TTLs are cached by resolvers, so lowering one takes effect o
+covog [pass] record #3: trailing dots make a name absolute; without one it may be co
+covog [note] record #4: SPF allows at most 10 DNS lookups during evaluation
+covog [note] record #5: wildcard records do not match names that exist with other ty
+covog [repair] record #6: a CNAME cannot coexist with other records at the same name
+covog [repair] record #7: TXT records longer than 255 bytes are split into several str
+covog [repair] record #8: TTLs are cached by resolvers, so lowering one takes effect o
+covog [repair] record #9: trailing dots make a name absolute; without one it may be co
 ```
 
-## How it is tested
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
 
-## Principles
+## Tests
 
-Results on stdout, errors on stderr. Everything is a command-line option. Fails closed; options open it up.
+Wildcard records do not match names that exist with other types. From code:
 
-## Releases
+## Choices made
 
-- 0.1.0 published as a GitHub release.
+If it mis-reports something, attach the input; that is all I need. covog - fqdn dot for DNS records, in TypeScript SPF allows at most 10 DNS lookups during evaluation.
+
+## History
+
+- v0.1.0: initial tagged release.
